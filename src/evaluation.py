@@ -40,7 +40,7 @@ def evaluate(model, users, cands, k=10, device="cpu"):
 
 
 if __name__ == "__main__":
-    from data.preprocessing import prepare_data
+    from data.load_data import prepare_data
     from models.mlp import MLP
 
     train, val, test, n_users, n_items = prepare_data()

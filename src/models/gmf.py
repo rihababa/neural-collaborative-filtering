@@ -24,4 +24,8 @@ class GMF(nn.Module):
         u = self.user_embed(users)                    # (B, N, D)
         i = self.item_embed(items)                    # (B, N, D)
         x = u * i                                     # (B, N, D)
-        return self.output(x).squeeze(-1)            # (B, N)
+        return self.output(x).squeeze(-1)            # (B, N) raw logits
+
+    def predict_proba(self, users, items):
+        # probability that the user interacts with the item (sigmoid of the logit)
+        return torch.sigmoid(self.forward(users, items))
