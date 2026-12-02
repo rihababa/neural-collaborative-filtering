@@ -61,7 +61,7 @@ def train_bpr(model, train_df, n_items, epochs=20, batch_size=1024,
 
 
 if __name__ == "__main__":
-    from preprocessing import prepare_data
+    from data.preprocessing import prepare_data
     from evaluation import build_eval_set, evaluate
 
     train, val, test, n_users, n_items = prepare_data()
