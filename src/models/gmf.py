@@ -32,3 +32,8 @@ class GMF(nn.Module):
         logits = self.forward(user_ids, item_ids)
 
         return torch.sigmoid(logits)
+        return self.output(x).squeeze(-1)            # (B, N) raw logits
+
+    def predict_proba(self, users, items):
+        # probability that the user interacts with the item (sigmoid of the logit)
+        return torch.sigmoid(self.forward(users, items))
