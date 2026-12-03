@@ -1,6 +1,10 @@
 # test_neumf.py
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))   # adds src/ to the path
+
 import torch
-from models.neumf import NeuMF
+import torch.nn as nn
+from src.neumf import NeuMF
 
 model = NeuMF(
     n_users=100,
@@ -18,7 +22,7 @@ items = torch.tensor([10, 20, 30, 40])
 logits = model(users, items)
 
 print("Logits:", logits)
-print("Shape:", logits.shape)
+print("Shape:", logits.shape)      # torch.Size([4, 1])
 
 probabilities = model.predict_proba(users, items)
 
@@ -27,37 +31,26 @@ print("Probabilities:", probabilities)
 assert torch.all(probabilities >= 0)
 assert torch.all(probabilities <= 1)
 
-import torch.nn as nn
-
 labels = torch.tensor([1., 0., 1., 0.])
 
 criterion = nn.BCEWithLogitsLoss()
 
-loss = criterion(logits, labels)
+loss = criterion(logits.view(-1), labels)     # (4,1) -> (4,) to match the labels
 
 loss.backward()
 
 print("Loss:", loss.item())
 
-print(
-    "GMF gradient:",
-    model.gmf.user_embed.weight.grad is not None
-)
+print("GMF gradient:", model.gmf.user_embed.weight.grad is not None)
+print("MLP gradient:", model.mlp.user_embed.weight.grad is not None)
 
-print(
-    "MLP gradient:",
-    model.mlp.user_embed.weight.grad is not None
-)
-optimizer = torch.optim.Adam(
-    model.parameters(),
-    lr=0.001
-)
+optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
 optimizer.zero_grad()
 
 logits = model(users, items)
 
-loss = criterion(logits, labels)
+loss = criterion(logits.view(-1), labels)
 
 loss.backward()
 
