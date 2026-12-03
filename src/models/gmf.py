@@ -24,14 +24,6 @@ class GMF(nn.Module):
         u = self.user_embed(users)                    # (B, N, D)
         i = self.item_embed(items)                    # (B, N, D)
         x = u * i                                     # (B, N, D)
-        return self.output(x).squeeze(-1)            # (B, N)
-    
-    # Convert prediction scores into probabilities
-    def predict_proba(self, user_ids, item_ids):
-
-        logits = self.forward(user_ids, item_ids)
-
-        return torch.sigmoid(logits)
         return self.output(x).squeeze(-1)            # (B, N) raw logits
 
     def predict_proba(self, users, items):
