@@ -1,5 +1,4 @@
-"""Filter ratings, remap ids to contiguous indices, split train/test."""
-import numpy as np
+"""Filter ratings, remap ids to contiguous indices, split train/val/test."""
 import pandas as pd
 
 
@@ -23,21 +22,19 @@ def remap_ids(df: pd.DataFrame):
 
 def leave_one_out_split(df: pd.DataFrame, seed: int = 42):
     """
-    For each user: last interaction -> test, second-last -> val, rest -> train.
-    Users with < 3 interactions are dropped.
+    Chronological leave-one-out, per user:
+      latest interaction -> test, second latest -> validation, the rest -> train.
+    Users with < 3 interactions are dropped. (`seed` is kept only so old calls still work.)
     """
-    rng = np.random.default_rng(seed)
-    df = df.sort_values(["user_id", "timestamp"]).reset_index(drop=True)
+    df = df.sort_values(["user_id", "timestamp"], kind="stable").reset_index(drop=True)
 
     train, val, test = [], [], []
     for _, group in df.groupby("user_id"):
         if len(group) < 3:
             continue
-        idx = rng.permutation(len(group))  # optional shuffle within user
-        g = group.iloc[idx]
-        test.append(g.iloc[:1])
-        val.append(g.iloc[1:2])
-        train.append(g.iloc[2:])
+        test.append(group.iloc[-1:])
+        val.append(group.iloc[-2:-1])
+        train.append(group.iloc[:-2])
 
     train = pd.concat(train, ignore_index=True)
     val = pd.concat(val, ignore_index=True)
