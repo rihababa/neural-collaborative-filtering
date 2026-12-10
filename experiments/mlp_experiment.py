@@ -37,7 +37,7 @@ def main():
     print("Starting training...")
     model = train_and_validate(
         model, train_df, val_df, n_items, user_positives, 
-        device, epochs=30, batch_size=1024, num_neg=4, lr=1e-3
+        device, epochs=30, batch_size=1024, num_neg=8, lr=1e-3
     )
 
     # 5. Final Test
