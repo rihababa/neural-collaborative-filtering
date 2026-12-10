@@ -1,21 +1,52 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
+import torch
+import pandas as pd
+from src.models.neumf import NeuMF
+from src.train import train_and_validate
+from src.evaluation import evaluate_model
+from src.data.load_data import prepare_data
 
-from data.load_data import prepare_data
-from evaluation import build_eval_set, evaluate
-from neumf import NeuMF
-from mlp_experiment import train_model      # same BCE + negative sampling loop as the MLP
+def main():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
+
+    # 1. Load and prepare REAL data
+    print("Loading MovieLens 1M data...")
+    train_df, val_df, test_df, n_users, n_items = prepare_data(threshold=4)
+    
+    # Rename columns
+    for df in [train_df, val_df, test_df]:
+        df.rename(columns={"user": "user_idx", "item": "item_idx"}, inplace=True)
+
+    print(f"Loaded {len(train_df)} train, {len(val_df)} val, {len(test_df)} test interactions.")
+    print(f"Users: {n_users}, Items: {n_items}")
+
+    # 2. Create user_positives
+    all_df = pd.concat([train_df, val_df, test_df])
+    user_positives = all_df.groupby("user_idx")["item_idx"].apply(set).to_dict()
+
+    # 3. Initialize NeuMF Model
+    model = NeuMF(
+        n_users=n_users, 
+        n_items=n_items, 
+        gmf_dim=64, 
+        mlp_dim=64, 
+        mlp_layers=(64, 32, 16, 8)
+    ).to(device)
+
+    # 4. Train & Validate
+    print("Starting training...")
+    model = train_and_validate(
+        model, train_df, val_df, n_items, user_positives, 
+        device, epochs=30, batch_size=1024, num_neg=4, lr=1e-3
+    )
+
+    # 5. Final Test
+    print("\nEvaluating on Test Set...")
+    test_metrics = evaluate_model(model, test_df, train_df, n_items, k_list=(5, 10, 20), device=device)
+    
+    print("\nFinal Test Results:")
+    for metric, value in test_metrics.items():
+        print(f"{metric}: {value:.4f}")
 
 if __name__ == "__main__":
-    train, val, test, n_users, n_items = prepare_data()
-
-    # validation candidates are used while training; test candidates only once, at the end
-    v_users, v_cands = build_eval_set(val, [train], n_items)
-    t_users, t_cands = build_eval_set(test, [train, val], n_items)
-
-    model = NeuMF(n_users, n_items, gmf_dim=32, mlp_dim=32, mlp_layers=(64, 32, 16))
-    train_model(model, train, n_items,
-                eval_fn=lambda m: evaluate(m, v_users, v_cands, k=10), epochs=3)
-
-    r, n = evaluate(model, t_users, t_cands, k=10)
-    print(f"TEST  Recall@10={r:.4f}  NDCG@10={n:.4f}")
+    main()

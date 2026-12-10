@@ -23,12 +23,24 @@ class MLP(nn.Module):
         nn.init.normal_(self.item_embed.weight, std=0.01)
 
     def forward(self, users, items):
+        # Fix: handle 1D or 2D items
         if users.dim() == 1:
             users = users.unsqueeze(1)
-        if items.dim() == 1:
+            
+        if items.dim() == 2:
+            # users is (B, 1), items is (B, num_neg)
+            # We must expand users to match items: (B, num_neg)
+            users = users.expand(-1, items.size(1))
+        elif items.dim() == 1:
             items = items.unsqueeze(1)
-        u = self.user_embed(users)
-        i = self.item_embed(items)
-        x = torch.cat([u, i], dim=-1)               # (B, N, 2D)
-        return self.output(self.mlp(x)).squeeze(-1)  # (B, N)
+
+        u = self.user_embed(users)                    # (B, N, D)
+        i = self.item_embed(items)                    # (B, N, D)
+        x = torch.cat([u, i], dim=-1)                 # (B, N, 2D)
+        
+        return self.output(self.mlp(x)).squeeze(-1)   # (B, N)
     
+    
+    def predict_proba(self, users, items):
+        """Probability that the user interacts with the item."""
+        return torch.sigmoid(self.forward(users, items))
