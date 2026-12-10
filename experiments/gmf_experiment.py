@@ -1,39 +1,47 @@
-"""End-to-end GMF experiment: load -> preprocess -> train -> evaluate."""
 import torch
-import torch.optim as optim
-
-from src.data.load_data import load_ratings
-from src.data.preprocessing import filter_positive, remap_ids, leave_one_out_split
+import pandas as pd
 from src.models.gmf import GMF
-from src.train import make_bce_loader, train_epoch
-from src.evaluate import evaluate_model
-
+from src.train import train_and_validate
+from src.evaluation import evaluate_model
+from src.data.load_data import prepare_data # Import your function
 
 def main():
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
 
-    ratings = load_ratings()
-    ratings = filter_positive(ratings, threshold=4)
-    ratings, u2i, i2i = remap_ids(ratings)
+    # 1. Load and prepare REAL data using your function
+    print("Loading MovieLens 1M data...")
+    train_df, val_df, test_df, n_users, n_items = prepare_data(threshold=4)
+    
+    # RENAME COLUMNS: Our training loop expects 'user_idx' and 'item_idx'
+    for df in [train_df, val_df, test_df]:
+        df.rename(columns={"user": "user_idx", "item": "item_idx"}, inplace=True)
 
-    train_df, val_df, test_df = leave_one_out_split(ratings)
-    n_users, n_items = len(u2i), len(i2i)
+    print(f"Loaded {len(train_df)} train, {len(val_df)} val, {len(test_df)} test interactions.")
+    print(f"Users: {n_users}, Items: {n_items}")
 
-    user_positives = train_df.groupby("user_idx")["item_idx"].apply(set).to_dict()
+    # 2. Create user_positives (ALL known interactions for negative sampling)
+    # We combine train + val + test so the model never samples a known positive as a negative
+    all_df = pd.concat([train_df, val_df, test_df])
+    user_positives = all_df.groupby("user_idx")["item_idx"].apply(set).to_dict()
 
-    model = GMF(n_users, n_items, embed_dim=32).to(device)
-    optimizer = optim.Adam(model.parameters(), lr=1e-3)
+    # 3. Initialize Model
+    model = GMF(n_users=n_users, n_items=n_items, embed_dim=64).to(device)
 
-    loader = make_bce_loader(
-        train_df, batch_size=1024, num_neg=4,
-        n_items=n_items, user_positives=user_positives,
+    # 4. Train & Validate
+    print("Starting training...")
+    model = train_and_validate(
+        model, train_df, val_df, n_items, user_positives, 
+        device, epochs=30, batch_size=1024, num_neg=8, lr=1e-3
     )
 
-    for epoch in range(10):
-        loss = train_epoch(model, loader, optimizer, device)
-        metrics = evaluate_model(model, test_df, train_df, n_items, k=10, device=device)
-        print(f"epoch {epoch+1}  loss={loss:.4f}  HR@10={metrics['HR@10']:.4f}  NDCG@10={metrics['NDCG@10']:.4f}")
-
+    # 5. Final Test
+    print("\nEvaluating on Test Set...")
+    test_metrics = evaluate_model(model, test_df, train_df, n_items, k_list=(5, 10, 20), device=device)
+    
+    print("\nFinal Test Results:")
+    for metric, value in test_metrics.items():
+        print(f"{metric}: {value:.4f}")
 
 if __name__ == "__main__":
     main()
