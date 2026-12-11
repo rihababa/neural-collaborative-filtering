@@ -16,7 +16,7 @@ def main():
 
     model = train_and_validate(
         model, train_df, val_df, n_items, user_positives,
-        device, epochs=5, batch_size=1024, num_neg=4, lr=1e-3,
+        device, epochs=30, batch_size=1024, num_neg=4, lr=1e-3,
     )
 
     test_metrics = evaluate_model(model, test_df, train_df, n_items,

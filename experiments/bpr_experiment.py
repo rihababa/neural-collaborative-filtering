@@ -12,7 +12,7 @@ def main():
 
     model = BPRMF(n_users, n_items, emb_dim=64)
     model = train_bpr(model, train_df, val_df, n_items, user_positives,
-                      device=device, epochs=5)
+                      device=device, epochs=30)
 
     test_metrics = evaluate_model(model, test_df, train_df, n_items,
                                   k_list=(5, 10, 20), device=device, exclude_df=val_df)
