@@ -4,6 +4,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from src.data.negative_sampling import NegativeSampler
 from src.evaluation import evaluate_model
 
 
@@ -19,7 +20,6 @@ class BPRMF(nn.Module):
         return (self.user_emb(user_ids) * self.item_emb(item_ids)).sum(dim=-1)
 
     def predict_proba(self, user_ids, item_ids):
-        # sigmoid keeps the ranking order, so evaluation is identical to NCF models
         return torch.sigmoid(self.forward(user_ids, item_ids))
 
 
@@ -27,29 +27,22 @@ def bpr_loss(pos_scores, neg_scores):
     return -torch.nn.functional.logsigmoid(pos_scores - neg_scores).mean()
 
 
-def sample_triplets(train_df, n_items, user_positives, rng):
-    """For every (u, i) in train: one item j the user never interacted with."""
-    users = train_df["user_idx"].to_numpy().copy()
-    pos = train_df["item_idx"].to_numpy().copy()
-    neg = rng.integers(0, n_items, size=len(users))
-    for idx in range(len(users)):
-        while neg[idx] in user_positives[users[idx]]:
-            neg[idx] = rng.integers(0, n_items)
-    return users, pos, neg
-
-
 def train_bpr(model, train_df, val_df, n_items, user_positives, device="cpu",
-              epochs=20, batch_size=1024, lr=1e-3, weight_decay=1e-5, k=10, seed=0):
+              epochs=20, batch_size=1024, lr=1e-3, weight_decay=0.0, k=10, seed=0):
     """Train BPR-MF and keep the epoch with the best validation Recall@k."""
+    torch.manual_seed(seed)
     model.to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
-    rng = np.random.default_rng(seed)
+    sampler = NegativeSampler(n_items, user_positives, num_neg=1, seed=seed)
+    users_arr = train_df["user_idx"].to_numpy()
+    items_arr = train_df["item_idx"].to_numpy()
     best_state, best_recall = None, -1.0
 
     for epoch in range(1, epochs + 1):
         model.train()
-        u, i, j = sample_triplets(train_df, n_items, user_positives, rng)  # new negatives each epoch
-        u, i, j = (torch.as_tensor(x, dtype=torch.long) for x in (u, i, j))
+        # fresh negatives every epoch: one unseen item j per (u, i)
+        u, i, j = sampler.sample(users_arr, items_arr)
+        j = j.squeeze(1)
         perm = torch.randperm(len(u))
         total = 0.0
         for start in range(0, len(u), batch_size):

@@ -22,15 +22,12 @@ def train_epoch(model, train_df, sampler, optimizer, device, batch_size=1024):
         users_t, pos_t, neg_t = sampler.sample(users_arr[batch_idx], items_arr[batch_idx])
         users_t, pos_t, neg_t = users_t.to(device), pos_t.to(device), neg_t.to(device)
 
-        pos_logits = model(users_t, pos_t)      # (B,1)
-        neg_logits = model(users_t, neg_t)      # (B,num_neg)
+        pos_logits = model(users_t, pos_t)      # (B, 1)
+        neg_logits = model(users_t, neg_t)      # (B, num_neg)
         logits = torch.cat([pos_logits, neg_logits], dim=1)
-        labels = torch.cat([torch.ones_like(pos_logits), torch.zeros_like(neg_logits)], dim=1)
-        loss = criterion(logits, labels) 
-
-
-        loss = criterion(pos_logits, torch.ones_like(pos_logits)) + \
-               criterion(neg_logits, torch.zeros_like(neg_logits))
+        labels = torch.cat([torch.ones_like(pos_logits),
+                            torch.zeros_like(neg_logits)], dim=1)
+        loss = criterion(logits, labels)        # standard NCF BCE (1 pos : num_neg neg)
 
         optimizer.zero_grad()
         loss.backward()
@@ -44,13 +41,14 @@ def train_epoch(model, train_df, sampler, optimizer, device, batch_size=1024):
 
 def train_and_validate(model, train_df, val_df, n_items, user_positives,
                        device, epochs=20, batch_size=1024, num_neg=4, lr=1e-3,
-                       weight_decay=0.0, patience=5, k=10, return_metrics=False,seed=42):
+                       weight_decay=0.0, patience=5, k=10, return_metrics=False, seed=42):
     """Train with BCE + negative sampling (Adam); keep the epoch with the best
     validation Recall@k, stop early if it does not improve for `patience` epochs."""
     torch.manual_seed(seed)
     np.random.seed(seed)
+    model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
-    sampler = NegativeSampler(n_items, user_positives, num_neg=num_neg ,seed=seed)
+    sampler = NegativeSampler(n_items, user_positives, num_neg=num_neg, seed=seed)
 
     best_state, best_metrics, best_recall = None, None, -1.0
     epochs_without_improvement = 0

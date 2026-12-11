@@ -90,7 +90,7 @@ def save_ablation_plot(df, x_column, x_label, title, filename):
     ax.set_title(title)
 
     ax.set_xticks(x)
-    ax.set_ylim(0, 1.05)
+
 
     ax.grid(True, alpha=0.3)
     ax.legend()

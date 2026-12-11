@@ -7,7 +7,7 @@ from src.metrics import evaluate_ranking
 
 def make_score_fn(model, device="cpu", chunk=200_000):
     """Wrap a model into score_fn(users, items) -> (len(users), len(items)) array.
-    Scores are computed in chunks so big batches do not run out of memory."""
+    Uses raw logits (monotonic with the probability, but no sigmoid saturation ties)."""
     model.eval()
 
     @torch.no_grad()
@@ -19,7 +19,7 @@ def make_score_fn(model, device="cpu", chunk=200_000):
         for s in range(0, U * I, chunk):
             u_t = torch.as_tensor(u_flat[s:s + chunk], dtype=torch.long, device=device)
             i_t = torch.as_tensor(i_flat[s:s + chunk], dtype=torch.long, device=device)
-            out[s:s + chunk] = model.predict_proba(u_t, i_t).reshape(-1).cpu().numpy()
+            out[s:s + chunk] = model(u_t, i_t).reshape(-1).cpu().numpy()
         return out.reshape(U, I)
 
     return score_fn

@@ -15,5 +15,5 @@ venv/
 *.pth
 *.pt
 
-# Experiment outputs
+# Logs
 *.log
