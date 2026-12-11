@@ -1,93 +1,69 @@
-"""Ranking metrics: Hit Ratio (HR@K) and NDCG@K."""
+"""Ranking metrics: Recall@K and nDCG@K (top-K evaluation over all unseen items)."""
 import numpy as np
+import pandas as pd
 
 
-def hit_ratio_at_k(ranked_items, target_item, k):
-    """1 if target is in top-K, else 0."""
-    return 1.0 if target_item in ranked_items[:k] else 0.0
-
-
-def ndcg_at_k(ranked_items, target_item, k):
-    """Normalized Discounted Cumulative Gain at K for a single target."""
-    if target_item not in ranked_items[:k]:
+def recall_at_k(ranked_items, relevant_items, k):
+    """
+    Recall@K = (# relevant items in the top-K) / (# relevant items).
+    With leave-one-out (1 relevant item per user) this equals Hit Ratio@K.
+    """
+    if len(relevant_items) == 0:
         return 0.0
-    
-    rank = np.where(ranked_items[:k] == target_item)[0][0]
-    dcg = 1.0 / np.log2(rank + 2)
-    return dcg / 1.0  # IDCG is 1.0 for a single relevant item
+    hits = len(set(ranked_items[:k]) & relevant_items)
+    return hits / len(relevant_items)
 
 
-def evaluate_ranking(score_fn, test_df, train_df, n_items, k_list=(5, 10, 20), batch_size=256):
+def ndcg_at_k(ranked_items, relevant_items, k):
     """
-    Leave-one-out evaluation.
-    For each user in test_df, rank ALL items (except those in train_df) 
-    using score_fn, and compute HR@K and NDCG@K.
+    nDCG@K with binary relevance.
+    DCG  = sum over hits in top-K of 1 / log2(rank + 2)   (rank starts at 0)
+    IDCG = best possible DCG = all relevant items at the top.
     """
-    results = {f"HR@{k}": [] for k in k_list}
+    if len(relevant_items) == 0:
+        return 0.0
+    dcg = sum(1.0 / np.log2(r + 2)
+              for r, item in enumerate(ranked_items[:k]) if item in relevant_items)
+    n_ideal = min(len(relevant_items), k)
+    idcg = sum(1.0 / np.log2(r + 2) for r in range(n_ideal))
+    return dcg / idcg
+
+
+def evaluate_ranking(score_fn, test_df, train_df, n_items, k_list=(5, 10, 20),
+                     batch_size=256, exclude_df=None):
+    """
+    For each user in test_df: score ALL items, hide the items the user already
+    has in train_df (and in exclude_df, e.g. the validation item when testing),
+    take the top-K and compute Recall@K and nDCG@K.
+    """
+    results = {f"Recall@{k}": [] for k in k_list}
     results.update({f"NDCG@{k}": [] for k in k_list})
+    max_k = max(k_list)
 
-    # Create a dictionary of user -> set of items seen in training
-    train_positives = train_df.groupby("user_idx")["item_idx"].apply(set).to_dict()
+    # Items to hide from the ranking (already known to the user)
+    known = train_df if exclude_df is None else pd.concat([train_df, exclude_df])
+    seen = known.groupby("user_idx")["item_idx"].apply(list).to_dict()
+
+    # Ground truth: user -> set of held-out items
+    relevant = test_df.groupby("user_idx")["item_idx"].apply(set).to_dict()
+    users = np.array(sorted(relevant.keys()))
     all_items = np.arange(n_items)
 
-    # Convert test_df to lists for faster iteration
-    test_users = test_df["user_idx"].tolist()
-    test_items = test_df["item_idx"].tolist()
+    for start in range(0, len(users), batch_size):
+        batch_users = users[start:start + batch_size]
+        scores = np.asarray(score_fn(batch_users, all_items), dtype=np.float64)
 
-    # Process users in batches to speed up PyTorch forward passes
-    for start in range(0, len(test_users), batch_size):
-        end = start + batch_size
-        
-        batch_users = test_users[start:end]
-        batch_targets = test_items[start:end]
-        
-        batch_candidates = []
-        valid_indices = []
-        
-        # 1. Build candidates for this batch of users
-        for i, u in enumerate(batch_users):
-            target_item = batch_targets[i]
-            
-            seen = train_positives.get(u, set())
-            mask = np.ones(n_items, dtype=bool)
-            if seen:
-                mask[list(seen)] = False
-            candidates = all_items[mask]
-            
-            if target_item in candidates:
-                batch_candidates.append(candidates)
-                valid_indices.append(i)
-        
-        if not batch_candidates:
-            continue
+        for row, u in enumerate(batch_users):
+            s = scores[row]
+            s[seen.get(int(u), [])] = -np.inf          # never recommend known items
 
-        # 2. We must score all users in the batch against the same item pool.
-        # To keep it simple, we score against ALL items (the full `all_items` array).
-        # `score_fn` handles the pairing internally.
-        # Shape returned: (len(batch_users), n_items)
-        scores_matrix = score_fn(np.array(batch_users), all_items)
-        
-        # 3. Compute metrics for each valid user
-        for i in valid_indices:
-            u = batch_users[i]
-            target_item = batch_targets[i]
-            
-            seen = train_positives.get(u, set())
-            mask = np.ones(n_items, dtype=bool)
-            if seen:
-                mask[list(seen)] = False
-            candidates = all_items[mask]
-            
-            # Get scores for this user, but only for valid candidates
-            scores = scores_matrix[i][mask]
-            
-            # Rank and compute
-            ranked_indices = np.argsort(-scores)
-            ranked_items = candidates[ranked_indices]
+            # top-K without sorting all items
+            top = np.argpartition(-s, max_k)[:max_k]
+            top = top[np.argsort(-s[top])]
 
+            rel = relevant[u]
             for k in k_list:
-                results[f"HR@{k}"].append(hit_ratio_at_k(ranked_items, target_item, k))
-                results[f"NDCG@{k}"].append(ndcg_at_k(ranked_items, target_item, k))
+                results[f"Recall@{k}"].append(recall_at_k(top, rel, k))
+                results[f"NDCG@{k}"].append(ndcg_at_k(top, rel, k))
 
-    return {metric: float(np.mean(vals)) if vals else 0.0 
-            for metric, vals in results.items()}
+    return {m: float(np.mean(v)) if v else 0.0 for m, v in results.items()}

@@ -1,6 +1,10 @@
+"""BPR-MF baseline: matrix factorization trained with the BPR pairwise loss."""
+import copy
 import numpy as np
 import torch
 import torch.nn as nn
+
+from src.evaluation import evaluate_model
 
 
 class BPRMF(nn.Module):
@@ -12,35 +16,39 @@ class BPRMF(nn.Module):
         nn.init.normal_(self.item_emb.weight, std=0.01)
 
     def forward(self, user_ids, item_ids):
-        # score = dot product; same interface as GMF and MLP
         return (self.user_emb(user_ids) * self.item_emb(item_ids)).sum(dim=-1)
+
+    def predict_proba(self, user_ids, item_ids):
+        # sigmoid keeps the ranking order, so evaluation is identical to NCF models
+        return torch.sigmoid(self.forward(user_ids, item_ids))
 
 
 def bpr_loss(pos_scores, neg_scores):
     return -torch.nn.functional.logsigmoid(pos_scores - neg_scores).mean()
 
 
-def sample_triplets(train_df, n_items, seed=0):
-    """For every training interaction (u, i): sample one item j the user never interacted with."""
-    rng = np.random.default_rng(seed)
-    seen = train_df.groupby("user")["item"].apply(set).to_dict()
-    users = train_df["user"].to_numpy()
-    pos = train_df["item"].to_numpy()
+def sample_triplets(train_df, n_items, user_positives, rng):
+    """For every (u, i) in train: one item j the user never interacted with."""
+    users = train_df["user_idx"].to_numpy().copy()
+    pos = train_df["item_idx"].to_numpy().copy()
     neg = rng.integers(0, n_items, size=len(users))
     for idx in range(len(users)):
-        while neg[idx] in seen[users[idx]]:
+        while neg[idx] in user_positives[users[idx]]:
             neg[idx] = rng.integers(0, n_items)
     return users, pos, neg
 
 
-def train_bpr(model, train_df, n_items, epochs=20, batch_size=1024,
-              lr=1e-3, weight_decay=1e-5, device="cpu", eval_fn=None):
+def train_bpr(model, train_df, val_df, n_items, user_positives, device="cpu",
+              epochs=20, batch_size=1024, lr=1e-3, weight_decay=1e-5, k=10, seed=0):
+    """Train BPR-MF and keep the epoch with the best validation Recall@k."""
     model.to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
-    for epoch in range(epochs):
+    rng = np.random.default_rng(seed)
+    best_state, best_recall = None, -1.0
+
+    for epoch in range(1, epochs + 1):
         model.train()
-        # new negatives every epoch
-        u, i, j = sample_triplets(train_df, n_items, seed=epoch)
+        u, i, j = sample_triplets(train_df, n_items, user_positives, rng)  # new negatives each epoch
         u, i, j = (torch.as_tensor(x, dtype=torch.long) for x in (u, i, j))
         perm = torch.randperm(len(u))
         total = 0.0
@@ -52,20 +60,13 @@ def train_bpr(model, train_df, n_items, epochs=20, batch_size=1024,
             loss.backward()
             opt.step()
             total += loss.item() * len(idx)
-        msg = f"epoch {epoch + 1:02d}  loss={total / len(u):.4f}"
-        if eval_fn is not None:
-            r, n = eval_fn(model)
-            msg += f"  Recall@10={r:.4f}  NDCG@10={n:.4f}"
-        print(msg)
+
+        val = evaluate_model(model, val_df, train_df, n_items, k_list=(k,), device=device)
+        print(f"Epoch {epoch:02d} | Loss: {total / len(u):.4f} | "
+              f"Val Recall@{k}: {val[f'Recall@{k}']:.4f} | Val NDCG@{k}: {val[f'NDCG@{k}']:.4f}")
+        if val[f"Recall@{k}"] > best_recall:
+            best_recall = val[f"Recall@{k}"]
+            best_state = copy.deepcopy(model.state_dict())
+
+    model.load_state_dict(best_state)
     return model
-
-
-if __name__ == "__main__":
-    from data.load_data import prepare_data
-    from evaluation import build_eval_set, evaluate
-
-    train, val, test, n_users, n_items = prepare_data()
-    users, cands = build_eval_set(val, [train], n_items)
-    model = BPRMF(n_users, n_items)
-    train_bpr(model, train, n_items, epochs=10,
-              eval_fn=lambda m: evaluate(m, users, cands, k=10))
