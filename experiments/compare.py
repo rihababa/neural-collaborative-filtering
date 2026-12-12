@@ -17,7 +17,7 @@ from src.metrics import evaluate_ranking
 # ---- set from YOUR validation results ----
 DIM = 64                    # best in the embedding ablation
 LAYERS = (32, 16, 8)        # depth made no significant difference; keep it fixed
-BPR_LR, BPR_WD = 3e-3, 0.0  # <-- replace with the best row of bpr_tuning.csv
+BPR_LR, BPR_WD = 3e-3, 1e-6
 EPOCHS = 100
 PATIENCE = 10
 SEEDS = [0, 1, 2]
