@@ -60,3 +60,13 @@ class NeuMF(nn.Module):
 
     def predict_proba(self, users, items):
         return torch.sigmoid(self.forward(users, items))
+
+    def load_pretrained(self, gmf, mlp, alpha=0.5):
+        """Initialise from trained GMF and MLP."""
+        self.gmf.user_embed.load_state_dict(gmf.user_embed.state_dict())
+        self.gmf.item_embed.load_state_dict(gmf.item_embed.state_dict())
+        self.mlp.load_state_dict(mlp.state_dict())
+        with torch.no_grad():
+            w = torch.cat([alpha * gmf.output.weight, (1 - alpha) * mlp.output.weight], dim=1)
+            self.final.weight.copy_(w)
+            self.final.bias.copy_(alpha * gmf.output.bias + (1 - alpha) * mlp.output.bias)
