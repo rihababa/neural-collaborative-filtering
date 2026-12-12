@@ -18,8 +18,8 @@ LAYERS = (32, 16, 8)
 EPOCHS = 30
 SEEDS = [0, 1, 2]
 K_LIST = (5, 10, 20)
-RESULTS_DIR = os.path.join(os.path.dirname(__file__), "..", "results")
-
+RESULTS_DIR = os.environ.get("NCF_RESULTS_DIR",
+                             os.path.join(os.path.dirname(__file__), "..", "results"))
 
 def main():
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
