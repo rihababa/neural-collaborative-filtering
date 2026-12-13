@@ -29,22 +29,35 @@ def load_users(path: str = None) -> pd.DataFrame:
     )
 
 
-
 def prepare_data(path: str = None, threshold: int = 4):
     """Implicit feedback + ID remap + time-based leave-one-out split.
-    Returns train, val, test (columns: user, item, timestamp), n_users, n_items."""
+    Returns train, val, test (columns: user_idx, item_idx, timestamp), n_users, n_items."""
     df = load_ratings(path)
     df = df[df["rating"] >= threshold]                       # rating >= 4 = positive
-    df = df.rename(columns={"user_id": "user", "item_id": "item"})[["user", "item", "timestamp"]]
+    df = df[["user_id", "item_id", "timestamp"]].copy()
 
-    counts = df["user"].value_counts()                       # users need >= 3 positives
-    df = df[df["user"].isin(counts[counts >= 3].index)].copy()
+    counts = df["user_id"].value_counts()                    # users need >= 3 positives
+    df = df[df["user_id"].isin(counts[counts >= 3].index)].copy()
 
-    user_map = {u: i for i, u in enumerate(sorted(df["user"].unique()))}
-    item_map = {m: i for i, m in enumerate(sorted(df["item"].unique()))}
-    df["user"] = df["user"].map(user_map)
-    df["item"] = df["item"].map(item_map)
+    # raw ids -> contiguous indices 0..N-1
+    user_map = {u: i for i, u in enumerate(sorted(df["user_id"].unique()))}
+    item_map = {m: i for i, m in enumerate(sorted(df["item_id"].unique()))}
+    df["user_idx"] = df["user_id"].map(user_map)
+    df["item_idx"] = df["item_id"].map(item_map)
+    df = df[["user_idx", "item_idx", "timestamp"]]
 
-    df = df.sort_values(["user", "timestamp"], kind="stable")
-    order = df.groupby("user").cumcount(ascending=False)     # 0 = latest
-    return df[order >= 2], df[order == 1], df[order == 0], len(user_map), len(item_map)
+    # per user: latest -> test, second latest -> val, the rest -> train
+    df = df.sort_values(["user_idx", "timestamp"], kind="stable")
+    order = df.groupby("user_idx").cumcount(ascending=False)     # 0 = latest
+    train, val, test = df[order >= 2], df[order == 1], df[order == 0]
+    return train, val, test, len(user_map), len(item_map)
+
+
+def load_dataset(threshold: int = 4):
+    """Everything an experiment needs, in one call.
+    user_positives is built from TRAIN only (no information from val/test)."""
+    train, val, test, n_users, n_items = prepare_data(threshold=threshold)
+    user_positives = train.groupby("user_idx")["item_idx"].apply(set).to_dict()
+    print(f"Loaded {len(train)} train, {len(val)} val, {len(test)} test interactions.")
+    print(f"Users: {n_users}, Items: {n_items}")
+    return train, val, test, n_users, n_items, user_positives

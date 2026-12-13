@@ -1,7 +1,6 @@
 import torch
 import torch.nn as nn
 
-# Change these lines to use 'src.'
 from src.models.gmf import GMF
 from src.models.mlp import MLP
 
@@ -28,17 +27,12 @@ class NeuMF(nn.Module):
         nn.init.zeros_(self.final.bias)
 
     def forward(self, users, items):
-        if users.shape != items.shape and not (users.dim() == 2 and items.dim() == 2):
-            # We relax this check slightly to allow the (B, 1) vs (B, N) case
-            pass
-
         if users.dim() not in (1, 2) or items.dim() not in (1, 2):
             raise ValueError("Inputs must have shape [B] or [B, N]")
 
         if users.dtype != torch.long or items.dtype != torch.long:
             raise TypeError("User and item IDs must be torch.long")
 
-        # --- FIX: Handle 1D and 2D inputs ---
         if users.dim() == 1:
             users = users.unsqueeze(1)
             
@@ -66,3 +60,13 @@ class NeuMF(nn.Module):
 
     def predict_proba(self, users, items):
         return torch.sigmoid(self.forward(users, items))
+
+    def load_pretrained(self, gmf, mlp, alpha=0.5):
+        """Initialise from trained GMF and MLP."""
+        self.gmf.user_embed.load_state_dict(gmf.user_embed.state_dict())
+        self.gmf.item_embed.load_state_dict(gmf.item_embed.state_dict())
+        self.mlp.load_state_dict(mlp.state_dict())
+        with torch.no_grad():
+            w = torch.cat([alpha * gmf.output.weight, (1 - alpha) * mlp.output.weight], dim=1)
+            self.final.weight.copy_(w)
+            self.final.bias.copy_(alpha * gmf.output.bias + (1 - alpha) * mlp.output.bias)

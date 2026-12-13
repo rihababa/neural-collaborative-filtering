@@ -32,10 +32,3 @@ class GMF(nn.Module):
         """Probability that the user interacts with the item."""
         return torch.sigmoid(self.forward(users, items))
 
-    def train_model(self, loader, optimizer, device):
-        """
-        Unified training entry point — delegates to the shared train_epoch
-        so GMF, MLP, and NeuMF are trained identically.
-        """
-        from train import train_epoch
-        return train_epoch(self, loader, optimizer, device)
