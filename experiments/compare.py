@@ -10,6 +10,7 @@ from src.models.gmf import GMF
 from src.models.mlp import MLP
 from src.models.neumf import NeuMF
 from src.bpr import BPRMF, train_bpr
+from src.itemknn import ItemKNN
 from src.train import train_and_validate
 from src.evaluation import evaluate_model
 from src.metrics import evaluate_ranking
@@ -18,6 +19,7 @@ from src.metrics import evaluate_ranking
 DIM = 64                    # best in the embedding ablation
 LAYERS = (32, 16, 8)        # depth made no significant difference; keep it fixed
 BPR_LR, BPR_WD = 3e-3, 1e-6
+ITEMKNN_K, ITEMKNN_SHRINK = 20, 10   # from experiments/tune_itemknn.py (validation)
 EPOCHS = 100
 PATIENCE = 10
 SEEDS = [0, 1, 2]
@@ -46,6 +48,13 @@ def main():
         m = evaluate_ranking(score_fn, te, tr, ni, k_list=K_LIST, exclude_df=va)
         save("MostPop", 0, m)
         print("MostPop:", m)
+
+    # Item-kNN baseline (deterministic -> a single run)
+    if ("ItemKNN", 0) not in done:
+        knn = ItemKNN(nu, ni, ITEMKNN_K, ITEMKNN_SHRINK).fit(tr)
+        m = evaluate_ranking(knn.score_fn(), te, tr, ni, k_list=K_LIST, exclude_df=va)
+        save("ItemKNN", 0, m)
+        print("ItemKNN:", m)
 
     builders = {
         "GMF":   lambda: GMF(nu, ni, DIM),
