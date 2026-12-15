@@ -3,7 +3,7 @@ import os
 import pandas as pd
 import torch
 from src.data.load_data import load_dataset
-from src.bpr import BPRMF, train_bpr
+from src.models.bpr import BPRMF, train_bpr
 
 DIM = 64
 RESULTS_DIR = os.environ.get("NCF_RESULTS_DIR",

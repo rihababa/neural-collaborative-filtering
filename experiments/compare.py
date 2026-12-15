@@ -9,11 +9,11 @@ from src.data.load_data import load_dataset
 from src.models.gmf import GMF
 from src.models.mlp import MLP
 from src.models.neumf import NeuMF
-from src.bpr import BPRMF, train_bpr
-from src.itemknn import ItemKNN
+from src.models.bpr import BPRMF, train_bpr
+from src.models.itemknn import ItemKNN
 from src.train import train_and_validate
-from src.evaluation import evaluate_model
-from src.metrics import evaluate_ranking
+from src.evaluation.evaluation import evaluate_model
+from src.evaluation.metrics import evaluate_ranking
 
 # ---- set from YOUR validation results ----
 DIM = 64                    # best in the embedding ablation

@@ -1,6 +1,6 @@
 import torch
-from src.bpr import BPRMF, train_bpr
-from src.evaluation import evaluate_model
+from src.models.bpr import BPRMF, train_bpr
+from src.evaluation.evaluation import evaluate_model
 from src.data.load_data import load_dataset
 
 

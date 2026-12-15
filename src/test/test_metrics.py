@@ -13,7 +13,7 @@ import pytest
 import numpy as np
 import pandas as pd
 
-from src.metrics import recall_at_k, ndcg_at_k, evaluate_ranking
+from src.evaluation.metrics import recall_at_k, ndcg_at_k, evaluate_ranking
 from src.data.load_data import prepare_data
 
 

@@ -1,7 +1,7 @@
 """Run from the project root:  python -m src.test.test_evaluation"""
 import torch
 from src.models.gmf import GMF
-from src.evaluation import evaluate_model
+from src.evaluation.evaluation import evaluate_model
 from src.data.load_data import prepare_data
 
 train, val, test, n_users, n_items = prepare_data(threshold=4)

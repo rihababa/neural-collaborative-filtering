@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 
 from src.data.negative_sampling import NegativeSampler
-from src.evaluation import evaluate_model
+from src.evaluation.evaluation import evaluate_model
 
 
 def train_epoch(model, train_df, sampler, optimizer, device, batch_size=1024):

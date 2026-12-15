@@ -1,7 +1,7 @@
 import torch
 from src.models.gmf import GMF
 from src.train import train_and_validate
-from src.evaluation import evaluate_model
+from src.evaluation.evaluation import evaluate_model
 from src.data.load_data import load_dataset
 
 

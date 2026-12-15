@@ -3,7 +3,7 @@ import numpy as np
 import torch
 
 from src.data.load_data import load_dataset, load_ratings, load_movies
-from src.bpr import BPRMF, train_bpr
+from src.models.bpr import BPRMF, train_bpr
 
 
 # ==================================================

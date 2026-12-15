@@ -6,9 +6,9 @@ import pandas as pd
 import torch
 import torch.nn.functional as F
 
-from src.bpr import bpr_loss
+from src.models.bpr import bpr_loss
 from src.data.negative_sampling import NegativeSampler
-from src.evaluation import evaluate_model
+from src.evaluation.evaluation import evaluate_model
 from src.train import train_epoch
 
 

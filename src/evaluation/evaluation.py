@@ -2,7 +2,7 @@
 import numpy as np
 import torch
 
-from src.metrics import evaluate_ranking
+from src.evaluation.metrics import evaluate_ranking
 
 
 def make_score_fn(model, device="cpu", chunk=200_000):

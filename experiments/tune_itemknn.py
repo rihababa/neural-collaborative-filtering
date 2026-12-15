@@ -2,8 +2,8 @@
 import os
 import pandas as pd
 from src.data.load_data import load_dataset
-from src.itemknn import ItemKNN
-from src.metrics import evaluate_ranking
+from src.models.itemknn import ItemKNN
+from src.evaluation.metrics import evaluate_ranking
 
 RESULTS_DIR = os.environ.get("NCF_RESULTS_DIR",
                              os.path.join(os.path.dirname(__file__), "..", "results"))
