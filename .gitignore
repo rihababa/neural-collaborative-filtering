@@ -1,6 +1,5 @@
-# Dataset
-data/*
-!data/README.md
+# Dataset files (download them, see 05_DATASETS/dataset_links.md)
+05_DATASETS/data/ml-1m/*.dat
 
 # Python
 __pycache__/
