@@ -1,11 +1,3 @@
-"""Download MovieLens-1M and extract it into 05_DATASETS/data/ml-1m/.
-
-Run it from anywhere:
-    python 05_DATASETS/download_data.py
-
-The files are not stored in Git because they are large.
-Source: https://grouplens.org/datasets/movielens/1m/
-"""
 import os
 import sys
 import urllib.request
