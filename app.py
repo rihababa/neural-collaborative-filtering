@@ -619,7 +619,7 @@ def neumf_new_user_scores(net, liked, n_items, device, steps=200):
     for _ in range(steps):
         neg = pool[torch.randint(len(pool), (4 * len(pos),), device=device)]
         loss = torch.nn.functional.binary_cross_entropy_with_logits(logits(torch.cat([pos, neg])), labels)
-        loss = loss + 0.05 * ((g - g0).pow(2).sum() + (m - m0).pow(2).sum())
+        loss = loss + 0.005 * ((g - g0).pow(2).sum() + (m - m0).pow(2).sum())
         g.grad, m.grad = torch.autograd.grad(loss, [g, m])
         optimizer.step()
     with torch.no_grad():
